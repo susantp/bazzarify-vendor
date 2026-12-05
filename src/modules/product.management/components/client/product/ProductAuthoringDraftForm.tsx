@@ -1,5 +1,6 @@
 "use client";
 
+import { ThemedButton } from "@/modules/core/components/server/ThemedButton";
 import type {
   ProductAuthoringController,
   TCategory,
@@ -7,7 +8,9 @@ import type {
   TProductDraft,
 } from "@/modules/product.management";
 import { getProductAuthoringNavigation } from "@/modules/product.management/authoring/ProductAuthoringNavigation";
+import ProductAuthoringReviewStep from "@/modules/product.management/authoring/ProductAuthoringReviewStep";
 import ProductAuthoringShell from "@/modules/product.management/authoring/ProductAuthoringShell";
+import ProductDeliveryStep from "@/modules/product.management/authoring/ProductDeliveryStep";
 import {
   ProductAuthoringStep,
   ProductAuthoringStepContent,
@@ -54,6 +57,21 @@ const findCategoryName = (
   return null;
 };
 
+const findCategoryPath = (
+  categories: TCategory[],
+  uuid: string | null,
+  path: TCategory[] = [],
+): TCategory[] | null => {
+  if (!uuid) return null;
+  for (const category of categories) {
+    const nextPath = [...path, category];
+    if (category.uuid === uuid) return nextPath;
+    const nested = findCategoryPath(category.children ?? [], uuid, nextPath);
+    if (nested) return nested;
+  }
+  return null;
+};
+
 export default function ProductAuthoringDraftForm({
   categoryIndexPayload,
   controller,
@@ -66,12 +84,33 @@ export default function ProductAuthoringDraftForm({
   const [selectedStep, setSelectedStep] = useState<ProductAuthoringStep | null>(
     null,
   );
+  const [deliveryPayload, setDeliveryPayload] = useState<
+    Record<string, unknown>
+  >({});
+  const [isCheckingSavedDraft, setIsCheckingSavedDraft] = useState(true);
   const resumeAttempted = useRef(false);
-  const { draft, removeMedia, resumeDraft, uploadMedia } = draftController;
+  const restoredDraftUuid = useRef<string | null>(null);
+  const {
+    draft,
+    feedback,
+    removeMedia,
+    resumeDraft,
+    resumeFeedback,
+    uploadMedia,
+  } = draftController;
   const activeStep =
     selectedStep ??
     (draft?.current_step as ProductAuthoringStep | undefined) ??
     "setup";
+
+  const checkForSavedDraft = useCallback(async () => {
+    setIsCheckingSavedDraft(true);
+    try {
+      await resumeDraft(draftMode, targetProductUuid);
+    } finally {
+      setIsCheckingSavedDraft(false);
+    }
+  }, [draftMode, resumeDraft, targetProductUuid]);
 
   useEffect(() => {
     if (resumeAttempted.current) {
@@ -79,8 +118,30 @@ export default function ProductAuthoringDraftForm({
     }
 
     resumeAttempted.current = true;
-    void resumeDraft(draftMode, targetProductUuid);
-  }, [draftMode, resumeDraft, targetProductUuid]);
+    void checkForSavedDraft();
+  }, [checkForSavedDraft]);
+
+  useEffect(() => {
+    if (!draft || restoredDraftUuid.current === draft.uuid) return;
+    restoredDraftUuid.current = draft.uuid;
+    setDeliveryPayload(getStepPayload(draft, "delivery") ?? {});
+    const setup = getStepPayload(draft, "setup") ?? {};
+    const categoryUuid = getString(setup.category_uuid) || draft.category_uuid;
+    void controller
+      .restoreDraft({
+        setup,
+        categoryDetails: getStepPayload(draft, "category_details") ?? {},
+        options: getStepPayload(draft, "options") ?? {},
+        categoryPath:
+          findCategoryPath(
+            categoryIndexPayload.categories.data,
+            categoryUuid,
+          ) ?? [],
+      })
+      .catch((error: unknown) => {
+        console.error("[product-draft] resume hydration failed", error);
+      });
+  }, [categoryIndexPayload.categories.data, controller, draft]);
 
   const setupPayload = (): Record<string, unknown> => ({
     ...controller.basicState.productForm,
@@ -114,7 +175,12 @@ export default function ProductAuthoringDraftForm({
             ],
           ),
         ),
+        variant_selections: controller.selectorState.variantSelections,
+        columns: controller.variantState.columns,
       };
+    }
+    if (stepKey === "delivery") {
+      return deliveryPayload;
     }
     return {};
   };
@@ -153,6 +219,59 @@ export default function ProductAuthoringDraftForm({
     async (mediaUuid: string) => Boolean(await removeMedia(mediaUuid)),
     [removeMedia],
   );
+  const handleContinue = async () => {
+    if (activeStep === "review" && draft) {
+      const submitted = await draftController.submitForReview();
+      if (submitted) setSelectedStep("review");
+      return;
+    }
+    await handleSave(true);
+  };
+
+  if (!draft && isCheckingSavedDraft) {
+    return (
+      <div
+        className="mx-auto w-full max-w-3xl px-4 py-10 text-sm text-muted-foreground sm:px-6"
+        role="status"
+      >
+        Checking for a saved draft…
+      </div>
+    );
+  }
+
+  if (!draft && resumeFeedback) {
+    return (
+      <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6">
+        <section
+          className="rounded-lg border border-destructive/40 bg-destructive/5 p-6"
+          role="alert"
+        >
+          <h1 className="text-lg font-semibold">Unable to load saved draft</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            We couldn&apos;t check for a saved draft. Try again before starting
+            a new product.
+          </p>
+          <div className="mt-5 flex gap-3">
+            <ThemedButton
+              type="button"
+              disabled={isCheckingSavedDraft}
+              onClick={() => void checkForSavedDraft()}
+            >
+              {isCheckingSavedDraft ? "Loading..." : "Retry"}
+            </ThemedButton>
+            <ThemedButton
+              type="button"
+              variant="outline"
+              disabled={isCheckingSavedDraft}
+              onClick={() => router.push("/products")}
+            >
+              Back to products
+            </ThemedButton>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   if (!draft) {
     return (
@@ -160,6 +279,7 @@ export default function ProductAuthoringDraftForm({
         categoryIndexPayload={categoryIndexPayload}
         controller={controller}
         mode={mode}
+        feedback={feedback}
         isPending={draftController.isPending}
         savedLabel={draftController.savedLabel}
         onSave={() => void handleSave(false)}
@@ -205,7 +325,7 @@ export default function ProductAuthoringDraftForm({
       }}
       onEditSetup={() => setSelectedStep("setup")}
       onSave={() => void handleSave(false)}
-      onContinue={() => void handleSave(true)}
+      onContinue={() => void handleContinue()}
       onSelectStep={(stepKey) => {
         const step = draft.workflow.steps.find(
           (candidate) => candidate.key === stepKey,
@@ -215,23 +335,55 @@ export default function ProductAuthoringDraftForm({
         }
       }}
       canContinue={
-        currentStep?.key !== "review" && currentStep?.status !== "locked"
+        currentStep?.status !== "locked" &&
+        ["in_progress", "ready_for_review", "changes_requested"].includes(
+          draft.status,
+        )
+      }
+      continueLabel={
+        activeStep === "review"
+          ? draft.status === "submitted_for_review" ||
+            draft.status === "in_review"
+            ? "Submitted for review"
+            : "Submit for review"
+          : undefined
       }
       isPending={draftController.isPending}
       savedLabel={draftController.savedLabel}
       setupSummary={setupSummary}
       navigation={navigation}
     >
-      <ProductAuthoringStepContent
-        categoryIndexPayload={categoryIndexPayload}
-        controller={controller}
-        mode={mode}
-        activeStep={activeStep}
-        showSubmit={false}
-        draftMedia={draft.media}
-        onUploadDraftMedia={uploadDraftMedia}
-        onRemoveDraftMedia={removeDraftMedia}
-      />
+      {feedback && (
+        <p
+          className="mb-4 rounded-md border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+          role="alert"
+        >
+          {feedback.error}
+        </p>
+      )}
+      {activeStep === "delivery" ? (
+        <ProductDeliveryStep
+          authoring={draft.delivery_authoring}
+          payload={deliveryPayload}
+          validationErrors={currentStep?.validation_errors ?? null}
+          onChange={(field, value) =>
+            setDeliveryPayload((current) => ({ ...current, [field]: value }))
+          }
+        />
+      ) : activeStep === "review" ? (
+        <ProductAuthoringReviewStep draft={draft} />
+      ) : (
+        <ProductAuthoringStepContent
+          categoryIndexPayload={categoryIndexPayload}
+          controller={controller}
+          mode={mode}
+          activeStep={activeStep}
+          showSubmit={false}
+          draftMedia={draft.media}
+          onUploadDraftMedia={uploadDraftMedia}
+          onRemoveDraftMedia={removeDraftMedia}
+        />
+      )}
     </ProductAuthoringShell>
   );
 }
@@ -240,12 +392,14 @@ function ProductAuthoringShellFallback({
   categoryIndexPayload,
   controller,
   mode,
+  feedback,
   isPending,
   savedLabel,
   onSave,
   onContinue,
   onBack,
 }: ProductAuthoringDraftFormProps & {
+  feedback: { error: string } | null;
   isPending: boolean;
   savedLabel?: string;
   onSave: () => void;
@@ -267,7 +421,7 @@ function ProductAuthoringShellFallback({
         target_product_uuid: null,
         last_saved_at: null,
         workflow: {
-          version: "product-authoring-workflow.v1",
+          version: "product-authoring-workflow.v2",
           current_step: "setup",
           steps: [
             {
@@ -281,25 +435,30 @@ function ProductAuthoringShellFallback({
               completed_at: null,
               lock_reason: null,
             },
-            ...["category_details", "options", "media", "review"].map(
-              (key, index) => ({
-                key,
-                label: key,
-                position: index + 2,
-                status: "locked" as const,
-                payload: null,
-                validation_errors: null,
-                saved_at: null,
-                completed_at: null,
-                lock_reason: "Save the setup first.",
-              }),
-            ),
+            ...[
+              { key: "category_details", label: "Category details" },
+              { key: "options", label: "Options and inventory" },
+              { key: "delivery", label: "Delivery settings" },
+              { key: "media", label: "Images and media" },
+              { key: "review", label: "Review" },
+            ].map(({ key, label }, index) => ({
+              key,
+              label,
+              position: index + 2,
+              status: "locked" as const,
+              payload: null,
+              validation_errors: null,
+              saved_at: null,
+              completed_at: null,
+              lock_reason: "Save the setup first.",
+            })),
           ],
-          progress: { total_steps: 5, completed_steps: 0, remaining_steps: 5 },
+          progress: { total_steps: 6, completed_steps: 0, remaining_steps: 6 },
           actions: { save: true, review: false, commit: false, abandon: true },
         },
         reviews: [],
         media: [],
+        delivery_authoring: null,
       }}
       onBack={onBack}
       onEditSetup={() => undefined}
@@ -310,13 +469,23 @@ function ProductAuthoringShellFallback({
       savedLabel={savedLabel}
       navigation={navigation}
     >
-      <ProductAuthoringStepContent
-        categoryIndexPayload={categoryIndexPayload}
-        controller={controller}
-        mode={mode}
-        activeStep="setup"
-        showSubmit={false}
-      />
+      <>
+        {feedback && (
+          <p
+            className="mb-4 rounded-md border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+            role="alert"
+          >
+            {feedback.error}
+          </p>
+        )}
+        <ProductAuthoringStepContent
+          categoryIndexPayload={categoryIndexPayload}
+          controller={controller}
+          mode={mode}
+          activeStep="setup"
+          showSubmit={false}
+        />
+      </>
     </ProductAuthoringShell>
   );
 }

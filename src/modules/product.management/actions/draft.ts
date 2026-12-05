@@ -64,6 +64,10 @@ export const actionListProductDrafts = async (): Promise<
     }
     return parsed.data.data.payload;
   } catch (error) {
+    console.error(
+      "[product-draft] resume list failed",
+      error instanceof Error ? error.message : typeof error,
+    );
     return handleUnknownError(error);
   }
 };
@@ -208,6 +212,22 @@ export const actionReviewProductDraft = async (
     const response = await client.patch(
       PRODUCT_MANAGEMENT_ROUTES.productDraft.review.path.replace(":uuid", uuid),
       { state, ...(comment?.trim() ? { comment: comment.trim() } : {}) },
+    );
+    return parseDraft(response.data as ApiResponse<TProductDraft>);
+  } catch (error) {
+    return handleUnknownError(error);
+  }
+};
+
+export const actionSubmitProductDraftForReview = async (
+  uuid: string,
+  expectedVersion: number,
+): Promise<ProductDraftResult> => {
+  try {
+    const client = await authAxiosInstance();
+    const response = await client.post(
+      PRODUCT_MANAGEMENT_ROUTES.productDraft.review.path.replace(":uuid", uuid),
+      { expected_version: expectedVersion },
     );
     return parseDraft(response.data as ApiResponse<TProductDraft>);
   } catch (error) {
