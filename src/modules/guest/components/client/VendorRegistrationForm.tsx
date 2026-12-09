@@ -6,7 +6,11 @@ import RegistrationRequest from "@/modules/guest/components/client/registration/
 import useVendorRegistration from "@/modules/guest/hooks/useVendorRegistration";
 import { useRouter } from "next/navigation";
 
-export default function VendorRegistrationForm() {
+export default function VendorRegistrationForm({
+  platformName,
+}: {
+  platformName: string;
+}) {
   const router = useRouter();
 
   const {
@@ -18,11 +22,12 @@ export default function VendorRegistrationForm() {
   } = useVendorRegistration(router);
   return (
     <>
-      <Banner>
+      <Banner platformName={platformName}>
         {!registrationRequestForm.getValues("phone") && (
           <RegistrationRequest
             form={registrationRequestForm}
             onSubmit={handleRequestRegistration}
+            platformName={platformName}
           />
         )}
         {requestVerificationPhone &&

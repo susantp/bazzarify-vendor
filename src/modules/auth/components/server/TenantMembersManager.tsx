@@ -100,12 +100,14 @@ export default function TenantMembersManager({
   memberships,
   stores,
   currentUserUuid,
+  platformName,
   updated,
   error,
 }: {
   memberships: TTenantMembership[];
   stores: StoreOption[];
   currentUserUuid: string;
+  platformName: string;
   updated?: string;
   error?: string;
 }) {
@@ -132,7 +134,7 @@ export default function TenantMembersManager({
       <section className="rounded-lg border bg-card p-5">
         <h2 className="text-lg font-semibold">Invite a member</h2>
         <p className="mb-4 text-sm text-muted-foreground">
-          Invitations are sent to existing Bazarify accounts.
+          Invitations are sent to existing {platformName} accounts.
         </p>
         <form action={actionInviteTenantMember} className="grid gap-4">
           <label className="grid gap-1 text-sm">

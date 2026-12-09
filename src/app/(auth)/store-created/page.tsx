@@ -9,6 +9,7 @@ import {
   getAuthUser,
   getSessionUserUUID,
 } from "@/modules/auth/data/lib/auth-lib";
+import { actionGetPlatformBranding } from "@/modules/auth/domain/branding-actions";
 import { getVendorStore } from "@/modules/auth/domain/workspace";
 import PageContainer from "@/modules/core/components/server/PageContainer";
 import { ThemedButton } from "@/modules/core/components/server/ThemedButton";
@@ -38,7 +39,11 @@ export default async function StoreCreatedPage() {
     redirect(buildStoreRemediationPath());
   }
 
-  const storeTypeOptions = await actionGetStoreTypeOptions();
+  const [storeTypeOptions, branding] = await Promise.all([
+    actionGetStoreTypeOptions(),
+    actionGetPlatformBranding(),
+  ]);
+  const platformName = branding?.display_name ?? "Bazarify";
   const selectedStoreType = storeTypeOptions.find(
     (option) => option.uuid === store.store_type_uuid,
   );
@@ -53,7 +58,7 @@ export default async function StoreCreatedPage() {
             <CardTitle>Your store is ready</CardTitle>
             <CardDescription>
               {selectedStoreType
-                ? `Bazarify assigned starter categories for ${selectedStoreType.name}.`
+                ? `${platformName} assigned starter categories for ${selectedStoreType.name}.`
                 : "Your store is created and ready for the next onboarding step."}
             </CardDescription>
           </CardHeader>

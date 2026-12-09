@@ -11,6 +11,7 @@ import {
 import { cn } from "@/lib/utils";
 import WorkspaceSwitcher from "@/modules/auth/components/server/WorkspaceSwitcher";
 import { getSessionUser } from "@/modules/auth/data/auth-service";
+import type { TBrandDisplay } from "@/modules/auth/domain/schemas/BrandingSchema";
 import { getVendorStore } from "@/modules/auth/domain/workspace";
 import {
   getWorkspaceCapabilities,
@@ -19,9 +20,9 @@ import {
 import SidebarAccountMenu from "@/modules/core/components/client/SidebarAccountMenu";
 import SidebarMenuButtonComponent from "@/modules/core/components/client/SidebarMenuButton";
 import SidebarMenuGroupComponent from "@/modules/core/components/client/SidebarMenuGroup";
+import BrandIdentity from "@/modules/core/components/server/BrandIdentity";
 import { TMenuEntry } from "@/modules/core/data";
 import { isStoreProductAuthoringReady } from "@/modules/vendor/domain/schemas/store";
-import Image from "next/image";
 import { FaClipboardCheck, FaHome, FaImage } from "react-icons/fa";
 import {
   FaFileImport,
@@ -99,6 +100,13 @@ const tenantDeliveryNavigation: TMenuEntry = {
   icon: FaTruck,
 };
 
+const tenantBrandingNavigation: TMenuEntry = {
+  type: "link",
+  title: "Branding",
+  path: "/workspace/branding",
+  icon: FaImage,
+};
+
 const onboardingNavigation: TMenuEntry = {
   type: "link",
   title: "Onboarding",
@@ -128,6 +136,9 @@ function canViewNavigation(
   if (entry.path === "/products") return capabilities.canViewProducts;
   if (entry.path === "/orders") return capabilities.canViewOrders;
   if (entry.path === "/workspace/members") {
+    return capabilities.canManageTenantMembers;
+  }
+  if (entry.path === "/workspace/branding") {
     return capabilities.canManageTenantMembers;
   }
   if (entry.path === "/sliders" || entry.path === "/categories") {
@@ -198,7 +209,13 @@ function formatRoleSummary(roleNames: string[]): string {
     .join(", ");
 }
 
-export async function AppSidebar({ className }: { className?: string }) {
+export async function AppSidebar({
+  className,
+  branding,
+}: {
+  className?: string;
+  branding: TBrandDisplay | null;
+}) {
   const sessionUser = await getSessionUser();
   const capabilities = sessionUser
     ? getWorkspaceCapabilities(sessionUser)
@@ -231,6 +248,7 @@ export async function AppSidebar({ className }: { className?: string }) {
                     tenantStoresNavigation,
                     tenantMembershipNavigation,
                     tenantDeliveryNavigation,
+                    tenantBrandingNavigation,
                   ]
                 : []),
             ]
@@ -251,6 +269,10 @@ export async function AppSidebar({ className }: { className?: string }) {
   const identitySummary = hasBlockedStoreSetup
     ? "Store setup incomplete"
     : workspaceName || storeName || "Signed in account";
+  const brandName =
+    branding?.display_name ??
+    (capabilities?.workspace === "tenant" ? workspaceName : null) ??
+    "Bazarify";
   const storeAction =
     !capabilities?.isVendorIdentity || hasBlockedStoreSetup
       ? !capabilities?.isVendorIdentity
@@ -273,12 +295,17 @@ export async function AppSidebar({ className }: { className?: string }) {
       <Sidebar className={cn(className)}>
         <SidebarHeader className="p-4 pb-2">
           <div className="rounded-2xl px-4 py-3">
-            <Image
-              src="/logo.png"
-              alt="logo"
-              width={342}
-              height={88}
-              priority={true}
+            <BrandIdentity
+              compact
+              displayName={brandName}
+              darkLogoUrl={branding?.logo_dark_url}
+              fallbackLogo={
+                capabilities?.workspace === "tenant" ||
+                (branding !== null && branding.display_name !== "Bazarify")
+                  ? undefined
+                  : "/logo.png"
+              }
+              lightLogoUrl={branding?.logo_light_url}
             />
           </div>
           {sessionUser ? <WorkspaceSwitcher user={sessionUser} /> : null}

@@ -1,7 +1,13 @@
 import Image from "next/image";
 import { ReactNode, useEffect, useRef, useState } from "react";
 
-const Banner = ({ children }: { children: ReactNode }) => {
+const Banner = ({
+  children,
+  platformName,
+}: {
+  children: ReactNode;
+  platformName: string;
+}) => {
   const bannerLastLineRef = useRef<HTMLParagraphElement | null>(null);
   const [lastLineBounds, setLastLineBounds] = useState({
     x: 0,
@@ -30,7 +36,7 @@ const Banner = ({ children }: { children: ReactNode }) => {
             <p>Grow your business online, reach more</p>
             <p>customers, and sell effortlessly with</p>
             <p className="inline" ref={bannerLastLineRef}>
-              Bazzarify Vendor!
+              {platformName} Vendor!
             </p>
           </div>
           <div

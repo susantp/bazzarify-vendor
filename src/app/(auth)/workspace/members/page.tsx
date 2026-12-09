@@ -1,4 +1,5 @@
 import TenantMembersManager from "@/modules/auth/components/server/TenantMembersManager";
+import { actionGetPlatformBranding } from "@/modules/auth/domain/branding-actions";
 import { requireWorkspaceCapability } from "@/modules/auth/domain/requireWorkspaceCapability";
 import { actionGetTenantMembers } from "@/modules/auth/domain/tenant-membership-actions";
 import ErrorComponent from "@/modules/core/components/client/ErrorComponent";
@@ -13,9 +14,10 @@ export default async function WorkspaceMembersPage({
     "canManageTenantMembers",
     "/workspace/members",
   );
-  const [response, params] = await Promise.all([
+  const [response, params, branding] = await Promise.all([
     actionGetTenantMembers(),
     searchParams,
+    actionGetPlatformBranding(),
   ]);
 
   return (
@@ -25,6 +27,7 @@ export default async function WorkspaceMembersPage({
       ) : (
         <TenantMembersManager
           currentUserUuid={user.uuid}
+          platformName={branding?.display_name ?? "Bazarify"}
           error={params.error}
           memberships={response.memberships}
           stores={user.authorized_stores.map(({ uuid, name }) => ({
