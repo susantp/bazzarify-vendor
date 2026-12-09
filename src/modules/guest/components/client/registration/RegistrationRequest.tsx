@@ -15,6 +15,7 @@ import { BaseSyntheticEvent } from "react";
 import { UseFormReturn } from "react-hook-form";
 
 interface IRegistrationRequest {
+  platformName: string;
   form: UseFormReturn<{
     phone: string;
   }>;
@@ -24,10 +25,14 @@ interface IRegistrationRequest {
   ) => void;
 }
 
-const RegistrationRequest = ({ form, onSubmit }: IRegistrationRequest) => (
+const RegistrationRequest = ({
+  form,
+  onSubmit,
+  platformName,
+}: IRegistrationRequest) => (
   <>
     <FormTitle
-      label="Sign up at Bazzarify"
+      label={"Sign up at " + platformName}
       helpText="sign up in 2 steps"
       className="flex w-full items-center"
     />

@@ -159,6 +159,44 @@
   }
 }
 
+.brand-shell {
+  --brand-accent: var(--brand-light-accent, #f05625);
+  --brand-on-accent: var(--brand-light-on-accent, #11181c);
+}
+
+.brand-shell .brand-logo-light {
+  display: block;
+}
+
+.brand-shell .brand-logo-dark {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .brand-shell {
+    --brand-accent: var(--brand-dark-accent, #f05625);
+    --brand-on-accent: var(--brand-dark-on-accent, #11181c);
+  }
+
+  .brand-shell .brand-logo-light {
+    display: none;
+  }
+
+  .brand-shell .brand-logo-dark {
+    display: block;
+  }
+}
+
+.brand-shell .sidebar-theme-admin,
+.brand-shell .sidebar-theme-vendor {
+  --sidebar-primary: var(--brand-accent);
+  --sidebar-primary-foreground: var(--brand-on-accent);
+  --sidebar-selected: var(--brand-accent);
+  --sidebar-selected-foreground: var(--brand-on-accent);
+  --sidebar-accent: var(--brand-accent);
+  --sidebar-accent-foreground: var(--brand-on-accent);
+}
+
 @keyframes collapsible-down {
   from {
     height: 0;
