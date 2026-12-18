@@ -1,3 +1,5 @@
+import { actionGetPlatformBranding } from "@/modules/auth/domain/branding-actions";
+import BrandIdentity from "@/modules/core/components/server/BrandIdentity";
 import NewsLetterBanner from "@/modules/core/components/server/NewsletterBanner";
 import { categoriesData, footerData } from "@/modules/core/data";
 import VendorRegistrationForm from "@/modules/guest/components/client/VendorRegistrationForm";
@@ -16,35 +18,59 @@ export const metadata: Metadata = {
   description: "Register account",
 };
 
-export default function Page() {
+export default async function Page() {
+  const branding = await actionGetPlatformBranding();
+  const platformName = branding?.display_name ?? "Bazarify";
   return (
     <Suspense fallback={<Loader />}>
       <main className="w-full flex-col py-2">
-        <Header />
-        <VendorRegistrationForm />
+        <Header
+          displayName={platformName}
+          darkLogoUrl={branding?.logo_dark_url ?? null}
+          lightLogoUrl={branding?.logo_light_url ?? null}
+        />
+        <VendorRegistrationForm platformName={platformName} />
         <div className="py-8">
-          <WhySellOnBazzarify />
+          <WhySellOnBazzarify platformName={platformName} />
         </div>
         <NewsLetterBanner />
       </main>
-      <Footer />
+      <Footer
+        platformName={platformName}
+        logoLightUrl={branding?.logo_light_url ?? null}
+        logoDarkUrl={branding?.logo_dark_url ?? null}
+        supportEmail={
+          branding?.support_email ?? footerData.contactDetails.email
+        }
+      />
     </Suspense>
   );
 }
 
-const Footer = () => (
+const Footer = ({
+  platformName,
+  logoLightUrl,
+  logoDarkUrl,
+  supportEmail,
+}: {
+  platformName: string;
+  logoLightUrl: string | null;
+  logoDarkUrl: string | null;
+  supportEmail: string;
+}) => (
   <footer className="flex flex-col space-y-7">
     <div className="px-24 flex-col space-y-10 py-10">
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
         <div className="flex flex-col space-y-5">
           <div>
-            <Image
-              src="/logo.png"
-              alt="logo"
-              width={150}
-              height={20}
-              className="h-auto w-auto"
-              priority={true}
+            <BrandIdentity
+              compact
+              displayName={platformName}
+              darkLogoUrl={logoDarkUrl}
+              fallbackLogo={
+                platformName === "Bazarify" ? "/logo.png" : undefined
+              }
+              lightLogoUrl={logoLightUrl}
             />
           </div>
           <div className="flex items-center gap-x-4">
@@ -57,7 +83,7 @@ const Footer = () => (
           </div>
           <div className="flex items-center gap-x-4">
             <LuMail size={16} />
-            {footerData.contactDetails.email}
+            {supportEmail}
           </div>
           <div className="flex items-center gap-x-4">
             <FaBusinessTime size={16} />

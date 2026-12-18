@@ -12,10 +12,12 @@ type TenantInvitation = {
 
 export default function WorkspaceSelection({
   user,
+  platformName,
   invitations = [],
   error,
 }: {
   user: TSessionUser;
+  platformName: string;
   invitations?: TenantInvitation[];
   error?: string;
 }) {
@@ -34,7 +36,7 @@ export default function WorkspaceSelection({
         <h1 className="text-2xl font-semibold">Choose a workspace</h1>
         <p className="text-sm text-muted-foreground">
           Select the business workspace you want to work in. Your access is
-          checked again by Bazarify when each request is made.
+          checked again by {platformName} when each request is made.
         </p>
       </header>
       {errorMessage ? (
