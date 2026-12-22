@@ -1,0 +1,9 @@
+repos:
+  - repo: local
+    hooks:
+      - id: bazarify-gitleaks
+        name: Bazarify Gitleaks staged-content check
+        entry: scripts/security/gitleaks-check.sh staged
+        language: system
+        pass_filenames: false
+        always_run: true
