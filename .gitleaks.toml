@@ -1,0 +1,4 @@
+# Canonical Bazarify Gitleaks configuration template.
+# Keep this file byte-identical to each repository's root .gitleaks.toml.
+[extend]
+useDefault = true
