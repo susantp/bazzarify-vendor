@@ -22,7 +22,7 @@ case "${1:-}" in
     [[ "$#" -eq 1 ]] || { printf '%s\n' 'Invalid Gitleaks check arguments.' >&2; exit 2; }
     ;;
   push-range)
-    [[ "$#" -eq 4 ]] || { printf '%s\n' 'Invalid Gitleaks range arguments.' >&2; exit 2; }
+    [[ "$#" -eq 6 ]] || { printf '%s\n' 'Invalid Gitleaks range arguments.' >&2; exit 2; }
     ;;
   pr-range)
     [[ "$#" -eq 5 ]] || { printf '%s\n' 'Invalid Gitleaks PR range arguments.' >&2; exit 2; }
@@ -42,16 +42,29 @@ if [[ "$1" == push-range || "$1" == pr-range ]]; then
   target_root="$(git -C "$2" rev-parse --show-toplevel 2>/dev/null)" || blocked
   base_sha="$3"
   head_sha="$4"
+  first_push_base_ref="${5:-}"
+  first_push_base_path="${6:-}"
   [[ "$base_sha" =~ ^[0-9a-f]{40}$ && "$head_sha" =~ ^[0-9a-f]{40}$ ]] || blocked
-  [[ "$base_sha" != 0000000000000000000000000000000000000000 ]] || blocked
   [[ "$head_sha" != 0000000000000000000000000000000000000000 ]] || blocked
   target_head="$(git -C "$target_root" rev-parse --verify HEAD 2>/dev/null)" || blocked
   [[ "$target_head" == "$head_sha" ]] || blocked
 
   if [[ "$1" == push-range ]]; then
-    git -C "$target_root" cat-file -e "${base_sha}^{commit}" 2>/dev/null || blocked
-    git -C "$target_root" merge-base --is-ancestor "$base_sha" "$head_sha" 2>/dev/null || blocked
-    range_base="$base_sha"
+    if [[ "$base_sha" == 0000000000000000000000000000000000000000 ]]; then
+      [[ -n "$first_push_base_ref" ]] || blocked
+      git check-ref-format --branch "$first_push_base_ref" >/dev/null 2>&1 || blocked
+      trusted_base_root="$(git -C "$first_push_base_path" rev-parse --show-toplevel 2>/dev/null)" || blocked
+      [[ "$trusted_base_root" != "$target_root" ]] || blocked
+      trusted_base_sha="$(git -C "$trusted_base_root" rev-parse --verify HEAD 2>/dev/null)" || blocked
+      [[ "$trusted_base_sha" =~ ^[0-9a-f]{40}$ ]] || blocked
+      git -C "$target_root" fetch --quiet --no-tags --depth="$range_limit" "$trusted_base_root" "$trusted_base_sha" >/dev/null 2>&1 || blocked
+      range_base="$(git -C "$target_root" merge-base "$trusted_base_sha" "$head_sha" 2>/dev/null)" || blocked
+      [[ "$range_base" =~ ^[0-9a-f]{40}$ ]] || blocked
+    else
+      git -C "$target_root" cat-file -e "${base_sha}^{commit}" 2>/dev/null || blocked
+      git -C "$target_root" merge-base --is-ancestor "$base_sha" "$head_sha" 2>/dev/null || blocked
+      range_base="$base_sha"
+    fi
   else
     trusted_root="$(git -C "$5" rev-parse --show-toplevel 2>/dev/null)" || blocked
     trusted_head="$(git -C "$trusted_root" rev-parse --verify HEAD 2>/dev/null)" || blocked
