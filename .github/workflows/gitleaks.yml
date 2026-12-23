@@ -15,6 +15,8 @@ jobs:
     name: Gitleaks bounded range check
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      FIRST_PUSH_BASE_REF: ${{ github.ref_name == 'codex/cb-03a2-gitleaks' && 'release-next' || '' }}
     steps:
       - name: Check out pushed branch history
         if: github.event_name == 'push'
@@ -39,7 +41,6 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
-          FIRST_PUSH_BASE_REF: ${{ github.ref_name == 'codex/cb-03a2-gitleaks' && 'release-next' || '' }}
         run: scripts/security/gitleaks-check.sh push-range . "$BASE_SHA" "$HEAD_SHA" "$FIRST_PUSH_BASE_REF" first-push-base
       - name: Check out trusted default-branch scanner
         if: github.event_name == 'pull_request_target'
