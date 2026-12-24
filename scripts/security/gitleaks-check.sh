@@ -4,40 +4,43 @@ set -uo pipefail
 readonly scanner_version='8.30.1'
 readonly range_limit=1000
 repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
-  printf '%s\n' 'Gitleaks check blocked: repository root unavailable.' >&2
+  printf '%s\n' 'Gitleaks check blocked (code=GITLEAKS_REPO_INVALID scan_id=unavailable).' >&2
   exit 1
 }
 readonly repo_root
 readonly config_path="$repo_root/.gitleaks.toml"
 readonly cache_root="${GITLEAKS_CACHE_DIR:-${HOME}/.cache/bazarify/gitleaks/$scanner_version}"
 readonly scanner_path="$cache_root/gitleaks"
+failure_category=GITLEAKS_CHECK_FAILED
 
 blocked() {
-  printf 'Gitleaks check blocked (scan_id=%s). Ask the repository maintainer for a private, authorized review.\n' "${scan_id:-unavailable}" >&2
+  local category="${1:-$failure_category}"
+  printf 'Gitleaks check blocked (code=%s scan_id=%s). Ask the repository maintainer for a private, authorized review.\n' "$category" "${scan_id:-unavailable}" >&2
   exit 1
 }
 
 case "${1:-}" in
   staged|working-tree)
-    [[ "$#" -eq 1 ]] || { printf '%s\n' 'Invalid Gitleaks check arguments.' >&2; exit 2; }
+    [[ "$#" -eq 1 ]] || blocked GITLEAKS_ARGS_INVALID
     ;;
   push-range)
-    [[ "$#" -eq 6 ]] || { printf '%s\n' 'Invalid Gitleaks range arguments.' >&2; exit 2; }
+    [[ "$#" -eq 6 ]] || blocked GITLEAKS_ARGS_INVALID
     ;;
   pr-range)
-    [[ "$#" -eq 5 ]] || { printf '%s\n' 'Invalid Gitleaks PR range arguments.' >&2; exit 2; }
+    [[ "$#" -eq 5 ]] || blocked GITLEAKS_ARGS_INVALID
     ;;
-  *) printf '%s\n' 'Usage: scripts/security/gitleaks-check.sh staged|working-tree|push-range|pr-range' >&2; exit 2 ;;
+  *) blocked GITLEAKS_ARGS_INVALID ;;
 esac
 
-scan_id="$(python3 -c 'import uuid; print(uuid.uuid4().hex)' 2>/dev/null)" || blocked
-[[ "$scan_id" =~ ^[0-9a-f]{32}$ ]] || blocked
+scan_id="$(python3 -c 'import uuid; print(uuid.uuid4().hex)' 2>/dev/null)" || blocked GITLEAKS_SANITIZATION_FAILED
+[[ "$scan_id" =~ ^[0-9a-f]{32}$ ]] || blocked GITLEAKS_SANITIZATION_FAILED
 
-[[ -f "$config_path" ]] || blocked
+[[ -f "$config_path" ]] || blocked GITLEAKS_CONFIG_FAILED
 
 range_base=''
 head_sha=''
 target_root="$repo_root"
+failure_category=GITLEAKS_RANGE_INVALID
 if [[ "$1" == push-range || "$1" == pr-range ]]; then
   target_root="$(git -C "$2" rev-parse --show-toplevel 2>/dev/null)" || blocked
   base_sha="$3"
@@ -69,17 +72,18 @@ if [[ "$1" == push-range || "$1" == pr-range ]]; then
     trusted_root="$(git -C "$5" rev-parse --show-toplevel 2>/dev/null)" || blocked
     trusted_head="$(git -C "$trusted_root" rev-parse --verify HEAD 2>/dev/null)" || blocked
     [[ "$trusted_head" == "$base_sha" && "$trusted_root" != "$target_root" ]] || blocked
-    git -C "$target_root" fetch --quiet --no-tags --no-local --depth="$range_limit" "$trusted_root" "$base_sha" >/dev/null 2>&1 || blocked
+    git -C "$target_root" fetch --quiet --no-tags --depth="$range_limit" "$trusted_root" "$base_sha" >/dev/null 2>&1 || blocked GITLEAKS_RANGE_FETCH_FAILED
     range_base="$(git -C "$target_root" merge-base "$base_sha" "$head_sha" 2>/dev/null)" || blocked
     [[ "$range_base" =~ ^[0-9a-f]{40}$ ]] || blocked
   fi
 
   range_count="$(git -C "$target_root" rev-list --count "${range_base}..${head_sha}" 2>/dev/null)" || blocked
   [[ "$range_count" =~ ^[0-9]+$ ]] || blocked
-  (( range_count <= range_limit )) || blocked
+  (( range_count <= range_limit )) || blocked GITLEAKS_RANGE_LIMIT_EXCEEDED
   git -C "$target_root" merge-base --is-ancestor "$range_base" "$head_sha" 2>/dev/null || blocked
 fi
 
+failure_category=GITLEAKS_INSTALL_FAILED
 if [[ ! -x "$scanner_path" ]]; then
   command -v curl >/dev/null 2>&1 || blocked
   command -v tar >/dev/null 2>&1 || blocked
@@ -113,28 +117,43 @@ if [[ ! -x "$scanner_path" ]]; then
   else
     actual_sha="$(sha256sum "$archive" 2>/dev/null | awk '{print $1}')"
   fi
-  [[ "$actual_sha" == "$expected_sha" ]] || blocked
+  [[ "$actual_sha" == "$expected_sha" ]] || blocked GITLEAKS_CHECKSUM_FAILED
   tar -xzf "$archive" -C "$download_dir" gitleaks >/dev/null 2>&1 || blocked
   chmod 700 "$download_dir/gitleaks" || blocked
   mv "$download_dir/gitleaks" "$scanner_path" || blocked
 fi
 
 actual_version="$("$scanner_path" version 2>/dev/null | tr -d '\r')"
-[[ "$actual_version" == "$scanner_version" ]] || blocked
+[[ "$actual_version" == "$scanner_version" ]] || blocked GITLEAKS_VERSION_FAILED
 
+config_probe="$(mktemp -d "${TMPDIR:-/tmp}/bazarify-gitleaks-config.XXXXXX")" || blocked GITLEAKS_CONFIG_FAILED
+set +e
+"$scanner_path" -c "$config_path" --gitleaks-ignore-path /dev/null --ignore-gitleaks-allow --redact=100 --no-banner --no-color --timeout 120 --exit-code 10 dir "$config_probe" >/dev/null 2>&1
+config_status=$?
+set -e
+rm -rf "$config_probe" || blocked GITLEAKS_CLEANUP_FAILED
+if [[ "$config_status" -eq 1 ]]; then
+  blocked GITLEAKS_CONFIG_FAILED
+elif [[ "$config_status" -ne 0 ]]; then
+  blocked GITLEAKS_SCAN_FAILED
+fi
+
+failure_category=GITLEAKS_SCAN_FAILED
 set +e
 if [[ "$1" == staged ]]; then
-  "$scanner_path" -c "$config_path" --gitleaks-ignore-path /dev/null --ignore-gitleaks-allow --redact=100 --no-banner --no-color --timeout 120 git --staged >/dev/null 2>&1
+  "$scanner_path" -c "$config_path" --gitleaks-ignore-path /dev/null --ignore-gitleaks-allow --redact=100 --no-banner --no-color --timeout 120 --exit-code 10 git --staged >/dev/null 2>&1
 elif [[ "$1" == working-tree ]]; then
-  "$scanner_path" -c "$config_path" --gitleaks-ignore-path /dev/null --ignore-gitleaks-allow --redact=100 --no-banner --no-color --timeout 120 dir "$target_root" >/dev/null 2>&1
+  "$scanner_path" -c "$config_path" --gitleaks-ignore-path /dev/null --ignore-gitleaks-allow --redact=100 --no-banner --no-color --timeout 120 --exit-code 10 dir "$target_root" >/dev/null 2>&1
 else
-  "$scanner_path" -c "$config_path" --gitleaks-ignore-path /dev/null --ignore-gitleaks-allow --redact=100 --no-banner --no-color --timeout 120 git --log-opts="-m ${range_base}..${head_sha}" "$target_root" >/dev/null 2>&1
+  "$scanner_path" -c "$config_path" --gitleaks-ignore-path /dev/null --ignore-gitleaks-allow --redact=100 --no-banner --no-color --timeout 120 --exit-code 10 git --log-opts="-m ${range_base}..${head_sha}" "$target_root" >/dev/null 2>&1
 fi
 scan_status=$?
 set -e
 
 if [[ "$scan_status" -eq 0 ]]; then
   printf 'Gitleaks check passed (scan_id=%s).\n' "$scan_id"
+elif [[ "$scan_status" -eq 10 ]]; then
+  blocked GITLEAKS_FINDINGS
 else
-  blocked
+  blocked GITLEAKS_SCAN_FAILED
 fi
