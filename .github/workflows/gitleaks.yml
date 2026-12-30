@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      FIRST_PUSH_BASE_REF: ${{ github.ref_name == 'codex/cb-03a2-vendor-main-pr' && 'main' || '' }}
+      FIRST_PUSH_BASE_REF: ${{ github.ref_name == 'codex/cb-03a2-vendor-main-pr' && 'main' || github.ref_name == 'codex/vendor-pr6-webpack-workaround' && 'main' || '' }}
     steps:
       - name: Check out pushed branch history
         if: github.event_name == 'push'
