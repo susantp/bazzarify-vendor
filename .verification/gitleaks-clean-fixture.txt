@@ -1,0 +1,2 @@
+Gitleaks trusted workflow synthetic clean-pass fixture.
+No credential or secret-like value.
