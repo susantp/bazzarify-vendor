@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   gitleaks:
-    name: Gitleaks bounded range check
+    name: ${{ github.event_name == 'pull_request_target' && 'Gitleaks Trusted PR' || 'Gitleaks Advisory Push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
